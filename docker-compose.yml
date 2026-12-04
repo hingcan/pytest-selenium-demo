@@ -1,7 +1,7 @@
 # docker compose up --build --abort-on-container-exit --exit-code-from tests
 services:
   selenium:
-    image: selenium/standalone-chrome:4.27.0   # pinned to match selenium==4.27.x
+    image: selenium/standalone-chrome:4.54.0-20261124   # pinned; multi-arch (amd64 + arm64)
     shm_size: 2gb              # Chrome crashes with the default 64 MB /dev/shm
     ports:
       - "4444:4444"            # WebDriver endpoint
