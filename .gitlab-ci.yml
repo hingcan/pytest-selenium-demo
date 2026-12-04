@@ -1,0 +1,63 @@
+stages: [lint, test-api, test-ui]
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+default:
+  image: python:3.12-slim
+  cache:
+    key:
+      files: [requirements.txt]   # new cache only when dependencies change
+    paths: [.cache/pip]
+  before_script:
+    - pip install -r requirements.txt
+
+lint:
+  stage: lint
+  script:
+    - ruff check .
+
+api-tests:
+  stage: test-api
+  script:
+    - pytest tests/api -n auto --alluredir=allure-results --clean-alluredir --junitxml=report.xml
+  artifacts:
+    when: always                  # keep results when tests fail — that is when you need them
+    paths: [allure-results]
+    reports:
+      junit: report.xml           # failed tests are shown right in the merge request
+    expire_in: 1 week
+
+ui-tests:
+  stage: test-ui
+  services:
+    - name: selenium/standalone-chrome:4.27.0   # pinned: "latest" can break the build with no code change
+      alias: selenium
+  variables:
+    SELENIUM_URL: http://selenium:4444/wd/hub
+  script:
+    - pytest tests/ui -m "not quarantine" --alluredir=allure-results --clean-alluredir --junitxml=report.xml
+  artifacts:
+    when: always
+    paths: [allure-results]
+    reports:
+      junit: report.xml
+    expire_in: 1 week
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "schedule"   # nightly full regression
+
+quarantine:
+  stage: test-ui
+  services:
+    - name: selenium/standalone-chrome:4.27.0
+      alias: selenium
+  variables:
+    SELENIUM_URL: http://selenium:4444/wd/hub
+  script:
+    # Exit code 5 = no tests collected: an empty quarantine is good news, not a failure
+    - pytest -m quarantine || [ $? -eq 5 ]
+  allow_failure: true             # visible, but does not block the release
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
